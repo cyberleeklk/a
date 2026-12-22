@@ -1,0 +1,104 @@
+<resources>
+    <string name="app_name">Death Anime</string>
+    <string name="brand_death">DEATH</string>
+    <string name="brand_anime">ANIME</string>
+    <string name="brand_org">Death Legion Team</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_explore">Explore</string>
+    <string name="nav_community">Community</string>
+    <string name="nav_downloads">Downloads</string>
+    <string name="nav_profile">Profile</string>
+
+    <!-- Common -->
+    <string name="action_continue">Continue</string>
+    <string name="action_skip">Skip</string>
+    <string name="action_back">Back</string>
+    <string name="action_retry">Try again</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_close">Close</string>
+    <string name="action_see_all">See all</string>
+    <string name="action_search">Search</string>
+    <string name="action_get_started">Get started</string>
+    <string name="empty_default_title">Nothing here yet</string>
+    <string name="error_generic">Something went wrong. Try again.</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_have_account">Already have an account? Sign in</string>
+    <string name="onboarding_anime_title">Pick anime you like</string>
+    <string name="onboarding_anime_subtitle">We\'ll use this to shape your home feed.</string>
+    <string name="onboarding_anime_search_hint">Search anime…</string>
+    <string name="onboarding_anime_selected_count">%1$d selected</string>
+    <string name="onboarding_genres_title">Choose your genres</string>
+    <string name="onboarding_genres_subtitle">Pick as many as you want.</string>
+    <string name="onboarding_languages_title">Preferred languages</string>
+    <string name="onboarding_languages_note">This sets your viewing preference. Not every title has audio in every language.</string>
+    <string name="onboarding_subtitles_title">Subtitles</string>
+    <string name="onboarding_subtitles_subtitle">Choose your default caption language and style.</string>
+    <string name="onboarding_subtitles_toggle">Show subtitles by default</string>
+    <string name="onboarding_subtitles_sinhala_font">Use Sinhala-friendly font</string>
+    <string name="onboarding_preview_en">No matter how dark the night is, dawn always comes.</string>
+    <string name="onboarding_preview_si">රාත්‍රිය කොතරම් අඳුරු වුවත්, අරුණැල්ල හැමවිටම උදාවේ.</string>
+
+    <!-- Auth -->
+    <string name="auth_tab_sign_in">Sign in</string>
+    <string name="auth_tab_create_account">Create account</string>
+    <string name="auth_email_label">Email</string>
+    <string name="auth_email_hint">you@example.com</string>
+    <string name="auth_password_label">Password</string>
+    <string name="auth_password_hint">Enter password</string>
+    <string name="auth_confirm_password_label">Confirm password</string>
+    <string name="auth_username_label">Username</string>
+    <string name="auth_username_hint">your_handle</string>
+    <string name="auth_forgot_password">Forgot password?</string>
+    <string name="auth_sign_in_cta">Sign in</string>
+    <string name="auth_register_cta">Create account</string>
+    <string name="auth_terms_label">I agree to the Terms of Service and Privacy Policy</string>
+    <string name="auth_verify_title">Check your email</string>
+    <string name="auth_verify_body">Open the link we sent to finish setting up your account.</string>
+    <string name="auth_verify_refresh">I\'ve verified</string>
+    <string name="auth_verify_resend">Resend email</string>
+    <string name="auth_change_email">Change email</string>
+
+    <!-- Home -->
+    <string name="home_continue_watching">Continue watching</string>
+    <string name="home_open_videos">Open-license videos</string>
+    <string name="home_trending">Trending</string>
+    <string name="home_popular">Popular this week</string>
+    <string name="home_for_you">From your genres</string>
+    <string name="home_watchlist">Your watchlist</string>
+    <string name="home_new_episodes">Airing now</string>
+    <string name="home_recent">Recently updated</string>
+    <string name="home_movies">Movies</string>
+    <string name="home_upcoming">Coming soon</string>
+    <string name="home_completed">Finished series</string>
+    <string name="home_loading">Loading anime…</string>
+
+    <!-- Explore & Calendar -->
+    <string name="explore_title">Explore</string>
+    <string name="explore_tab_catalog">Browse</string>
+    <string name="explore_tab_calendar">Calendar</string>
+    <string name="calendar_empty">No scheduled episodes for this range.</string>
+    <string name="calendar_followed_only">Watchlist only</string>
+    <string name="calendar_local_time_note">Times shown in your local time zone.</string>
+
+    <!-- Downloads -->
+    <string name="downloads_empty_title">No downloads yet</string>
+    <string name="downloads_empty_body">Save available videos here to watch offline.</string>
+
+    <!-- Search -->
+    <string name="search_hint">Search anime…</string>
+    <string name="search_empty_title">No matches</string>
+    <string name="search_empty_body">Try a different title or clear a filter.</string>
+
+    <!-- Launcher Shortcuts -->
+    <string name="shortcut_search_short">Search</string>
+    <string name="shortcut_search_long">Search anime</string>
+    <string name="shortcut_downloads_short">Downloads</string>
+    <string name="shortcut_downloads_long">Open downloads</string>
+    <string name="shortcut_updates_short">Updates</string>
+    <string name="shortcut_updates_long">Check app updates</string>
+</resources>

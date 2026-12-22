@@ -1,0 +1,6 @@
+{
+  "name": "Death Anime",
+  "description": "Premium anime streaming, discovery, creator studio, and loyalty rewards platform by Death Legion Team.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

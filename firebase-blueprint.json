@@ -1,0 +1,209 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account, playback preferences, and server-authoritative plan and coin summary.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Matches Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "User display name (1-80 chars)." },
+        "email": { "type": "string", "description": "Optional owner-only email address." },
+        "photoUrl": { "type": "string", "description": "Optional avatar URL." },
+        "planTier": { "type": "string", "enum": ["FREE", "PREMIUM", "ULTIMATE", "CREATOR"], "description": "Server-authoritative membership tier." },
+        "coinBalance": { "type": "integer", "description": "Server-authoritative DEATH COINS balance." },
+        "notifyNewEpisodes": { "type": "boolean" },
+        "notifyReleases": { "type": "boolean" },
+        "autoplayNext": { "type": "boolean" },
+        "preferredQuality": { "type": "string", "enum": ["AUTO", "1080P", "720P", "480P"] },
+        "preferredAudio": { "type": "string", "enum": ["SUB", "DUB"] },
+        "reducedMotion": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "planTier", "coinBalance", "notifyNewEpisodes", "notifyReleases", "autoplayNext", "preferredQuality", "preferredAudio", "reducedMotion", "createdAt", "updatedAt"]
+    },
+    "WatchlistItem": {
+      "title": "WatchlistItem",
+      "description": "Saved anime entry in the authenticated user's watchlist or favorites.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "animeId": { "type": "integer" },
+        "title": { "type": "string" },
+        "nativeTitle": { "type": "string" },
+        "coverUrl": { "type": "string" },
+        "bannerUrl": { "type": "string" },
+        "genres": { "type": "array" },
+        "format": { "type": "string" },
+        "releaseYear": { "type": "integer" },
+        "episodeCount": { "type": "integer" },
+        "score": { "type": "integer" },
+        "favorite": { "type": "boolean" },
+        "addedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "animeId", "title", "genres", "releaseYear", "episodeCount", "score", "favorite", "addedAt", "updatedAt"]
+    },
+    "WatchHistoryItem": {
+      "title": "WatchHistoryItem",
+      "description": "Continue watching progress for an authorized stream.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "animeId": { "type": "integer" },
+        "title": { "type": "string" },
+        "coverUrl": { "type": "string" },
+        "episodeNumber": { "type": "integer" },
+        "episodeTitle": { "type": "string" },
+        "streamUrl": { "type": "string" },
+        "positionMs": { "type": "integer" },
+        "durationMs": { "type": "integer" },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "animeId", "title", "episodeNumber", "positionMs", "durationMs", "completed", "createdAt", "updatedAt"]
+    },
+    "CoinLedgerEntry": {
+      "title": "CoinLedgerEntry",
+      "description": "Immutable server-written DEATH COINS transaction ledger entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "txType": { "type": "string", "enum": ["EARN", "SPEND", "ADJUSTMENT", "EXPIRED"] },
+        "amount": { "type": "integer" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["CONFIRMED", "REVERSED"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "txType", "amount", "reason", "status", "createdAt"]
+    },
+    "RewardClaim": {
+      "title": "RewardClaim",
+      "description": "User reward or redemption request awaiting server verification.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "claimType": { "type": "string", "enum": ["DAILY_CHECKIN", "REWARDED_AD", "WATCH_MILESTONE", "REDEEM_ITEM"] },
+        "rewardKey": { "type": "string" },
+        "requestedAmount": { "type": "integer" },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "VERIFIED", "REJECTED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "claimType", "rewardKey", "requestedAmount", "description", "status", "createdAt", "updatedAt"]
+    },
+    "FeaturedSlide": {
+      "title": "FeaturedSlide",
+      "description": "Admin-managed cinematic hero carousel slide.",
+      "type": "object",
+      "properties": {
+        "animeId": { "type": "integer" },
+        "title": { "type": "string" },
+        "nativeTitle": { "type": "string" },
+        "synopsis": { "type": "string" },
+        "bannerUrl": { "type": "string" },
+        "genres": { "type": "array" },
+        "releaseYear": { "type": "integer" },
+        "score": { "type": "integer" },
+        "featuredLabel": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "enabled": { "type": "boolean" },
+        "authorizedStreamUrl": { "type": "string" },
+        "streamLicenseLabel": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["animeId", "title", "synopsis", "bannerUrl", "genres", "releaseYear", "score", "featuredLabel", "sortOrder", "enabled", "createdAt", "updatedAt"]
+    },
+    "CreatorSubmission": {
+      "title": "CreatorSubmission",
+      "description": "Creator-authored content submission pending rights and moderation approval.",
+      "type": "object",
+      "properties": {
+        "creatorId": { "type": "string" },
+        "creatorName": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "contentType": { "type": "string", "enum": ["ORIGINAL_ANIME", "INDIE_ANIMATION", "TRAILER", "BEHIND_SCENES", "DOCUMENTARY", "COMMENTARY"] },
+        "genre": { "type": "string" },
+        "language": { "type": "string" },
+        "seasonNumber": { "type": "integer" },
+        "episodeNumber": { "type": "integer" },
+        "videoUrl": { "type": "string" },
+        "thumbnailUrl": { "type": "string" },
+        "rightsDeclaration": { "type": "string" },
+        "rightsConfirmed": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["UNDER_REVIEW", "APPROVED", "REJECTED"] },
+        "viewsCount": { "type": "integer" },
+        "estimatedRevenueCents": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["creatorId", "creatorName", "title", "description", "contentType", "genre", "language", "seasonNumber", "episodeNumber", "rightsDeclaration", "rightsConfirmed", "status", "viewsCount", "estimatedRevenueCents", "createdAt", "updatedAt"]
+    },
+    "PlatformConfig": {
+      "title": "PlatformConfig",
+      "description": "Admin-configurable monetization rates, pricing, and ad settings.",
+      "type": "object",
+      "properties": {
+        "premiumMonthlyLkr": { "type": "integer" },
+        "ultimateMonthlyLkr": { "type": "integer" },
+        "premiumMonthlyUsdCents": { "type": "integer" },
+        "ultimateMonthlyUsdCents": { "type": "integer" },
+        "creatorRevenueSharePct": { "type": "integer" },
+        "dailyCheckinCoins": { "type": "integer" },
+        "rewardedAdCoins": { "type": "integer" },
+        "dailyRewardAdLimit": { "type": "integer" },
+        "prerollAdsEnabled": { "type": "boolean" },
+        "nativeAdsEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["premiumMonthlyLkr", "ultimateMonthlyLkr", "premiumMonthlyUsdCents", "ultimateMonthlyUsdCents", "creatorRevenueSharePct", "dailyCheckinCoins", "rewardedAdCoins", "dailyRewardAdLimit", "prerollAdsEnabled", "nativeAdsEnabled", "updatedAt"]
+    },
+    "BillingRecord": {
+      "title": "BillingRecord",
+      "description": "Immutable verified subscription billing receipt.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "planTier": { "type": "string", "enum": ["PREMIUM", "ULTIMATE", "CREATOR"] },
+        "amountMinor": { "type": "integer" },
+        "currency": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "RENEWED", "REFUNDED", "CANCELLED"] },
+        "providerOrderId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "planTier", "amountMinor", "currency", "status", "providerOrderId", "createdAt"]
+    },
+    "PlaybackIssue": {
+      "title": "PlaybackIssue",
+      "description": "Playback error or copyright takedown report.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "animeId": { "type": "integer" },
+        "title": { "type": "string" },
+        "category": { "type": "string", "enum": ["PLAYBACK_ERROR", "COPYRIGHT_REPORT", "SUBTITLE_ISSUE", "AUDIO_ISSUE"] },
+        "details": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "REVIEWED", "RESOLVED"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "animeId", "title", "category", "details", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": "UserProfile", "description": "Private user profile and playback preferences." },
+    "/users/{userId}/watchlist/{animeId}": { "schema": "WatchlistItem", "description": "User watchlist and favorites." },
+    "/users/{userId}/history/{animeId}": { "schema": "WatchHistoryItem", "description": "User continue watching progress." },
+    "/users/{userId}/coinLedger/{txId}": { "schema": "CoinLedgerEntry", "description": "Read-only server-written DEATH COINS ledger." },
+    "/users/{userId}/rewardClaims/{claimId}": { "schema": "RewardClaim", "description": "Pending reward/redemption claims awaiting verification." },
+    "/users/{userId}/billingRecords/{recordId}": { "schema": "BillingRecord", "description": "Read-only verified billing history." },
+    "/users/{userId}/playbackIssues/{issueId}": { "schema": "PlaybackIssue", "description": "User playback error or copyright reports." },
+    "/featuredSlides/{slideId}": { "schema": "FeaturedSlide", "description": "Admin-managed cinematic hero carousel slides." },
+    "/creatorSubmissions/{submissionId}": { "schema": "CreatorSubmission", "description": "Creator Studio content submissions." },
+    "/platformConfig/{docId}": { "schema": "PlatformConfig", "description": "Admin-configured monetization settings." },
+    "/admins/{uid}": { "schema": "UserProfile", "description": "Admin RBAC registry." }
+  }
+}

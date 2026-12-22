@@ -1,0 +1,830 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        ('email' in request.auth.token && 'email_verified' in request.auth.token &&
+          request.auth.token.email == 'hexaponnaya@gmail.com' &&
+          request.auth.token.email_verified == true)
+      );
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalBoundedString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidStringList(val, maxItems) {
+      return val is list && val.size() <= maxItems && (val.size() == 0 || val[0] is string);
+    }
+
+    function isValidTimestamp(val) {
+      return val is timestamp && val <= request.time;
+    }
+
+    // --- Entity Validators ---
+    function isValidUserProfile(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+        isBoundedString(data.displayName, 1, 80) &&
+        isOptionalBoundedString(data, 'email', 120) &&
+        isOptionalBoundedString(data, 'photoUrl', 500) &&
+        data.planTier in ['FREE', 'PREMIUM', 'ULTIMATE', 'CREATOR'] &&
+        data.coinBalance is int && data.coinBalance >= 0 && data.coinBalance <= 10000000 &&
+        data.notifyNewEpisodes is bool &&
+        data.notifyReleases is bool &&
+        data.autoplayNext is bool &&
+        data.preferredQuality in ['AUTO', '1080P', '720P', '480P'] &&
+        data.preferredAudio in ['SUB', 'DUB'] &&
+        data.reducedMotion is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWatchlistItem(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+        data.animeId is int && data.animeId > 0 && data.animeId <= 100000000 &&
+        isBoundedString(data.title, 1, 200) &&
+        isOptionalBoundedString(data, 'nativeTitle', 200) &&
+        isOptionalBoundedString(data, 'coverUrl', 500) &&
+        isOptionalBoundedString(data, 'bannerUrl', 500) &&
+        isValidStringList(data.genres, 8) &&
+        isOptionalBoundedString(data, 'format', 40) &&
+        data.releaseYear is int && data.releaseYear >= 0 && data.releaseYear <= 2100 &&
+        data.episodeCount is int && data.episodeCount >= 0 && data.episodeCount <= 5000 &&
+        data.score is int && data.score >= 0 && data.score <= 100 &&
+        data.favorite is bool &&
+        isValidTimestamp(data.addedAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWatchHistoryItem(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+        data.animeId is int && data.animeId > 0 && data.animeId <= 100000000 &&
+        isBoundedString(data.title, 1, 200) &&
+        isOptionalBoundedString(data, 'coverUrl', 500) &&
+        data.episodeNumber is int && data.episodeNumber >= 1 && data.episodeNumber <= 5000 &&
+        isOptionalBoundedString(data, 'episodeTitle', 200) &&
+        isOptionalBoundedString(data, 'streamUrl', 1000) &&
+        data.positionMs is int && data.positionMs >= 0 && data.positionMs <= 36000000 &&
+        data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 36000000 &&
+        data.completed is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCoinLedgerEntry(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+        data.txType in ['EARN', 'SPEND', 'ADJUSTMENT', 'EXPIRED'] &&
+        data.amount is int && data.amount >= -1000000 && data.amount <= 1000000 &&
+        isBoundedString(data.reason, 1, 200) &&
+        data.status in ['CONFIRMED', 'REVERSED'] &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidRewardClaim(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+        data.claimType in ['DAILY_CHECKIN', 'REWARDED_AD', 'WATCH_MILESTONE', 'REDEEM_ITEM'] &&
+        isBoundedString(data.rewardKey, 1, 80) &&
+        data.requestedAmount is int && data.requestedAmount >= 0 && data.requestedAmount <= 5000 &&
+        isBoundedString(data.description, 1, 200) &&
+        data.status in ['PENDING', 'VERIFIED', 'REJECTED'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFeaturedSlide(data) {
+      return data.animeId is int && data.animeId > 0 && data.animeId <= 100000000 &&
+        isBoundedString(data.title, 1, 200) &&
+        isOptionalBoundedString(data, 'nativeTitle', 200) &&
+        isBoundedString(data.synopsis, 0, 600) &&
+        isBoundedString(data.bannerUrl, 0, 600) &&
+        isValidStringList(data.genres, 6) &&
+        data.releaseYear is int && data.releaseYear >= 0 && data.releaseYear <= 2100 &&
+        data.score is int && data.score >= 0 && data.score <= 100 &&
+        isBoundedString(data.featuredLabel, 0, 40) &&
+        data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 100 &&
+        data.enabled is bool &&
+        isOptionalBoundedString(data, 'authorizedStreamUrl', 1000) &&
+        isOptionalBoundedString(data, 'streamLicenseLabel', 120) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCreatorSubmission(data) {
+      return isBoundedString(data.creatorId, 1, 128) &&
+        isBoundedString(data.creatorName, 1, 80) &&
+        isBoundedString(data.title, 1, 160) &&
+        isBoundedString(data.description, 1, 1200) &&
+        data.contentType in ['ORIGINAL_ANIME', 'INDIE_ANIMATION', 'TRAILER', 'BEHIND_SCENES', 'DOCUMENTARY', 'COMMENTARY'] &&
+        isBoundedString(data.genre, 1, 40) &&
+        isBoundedString(data.language, 1, 40) &&
+        data.seasonNumber is int && data.seasonNumber >= 1 && data.seasonNumber <= 50 &&
+        data.episodeNumber is int && data.episodeNumber >= 1 && data.episodeNumber <= 1000 &&
+        isOptionalBoundedString(data, 'videoUrl', 1000) &&
+        isOptionalBoundedString(data, 'localVideoUri', 600) &&
+        isOptionalBoundedString(data, 'thumbnailUrl', 600) &&
+        isOptionalBoundedString(data, 'subtitleLabel', 80) &&
+        isOptionalBoundedString(data, 'subtitleUri', 600) &&
+        (!('tags' in data) || isValidStringList(data.tags, 10)) &&
+        isBoundedString(data.rightsDeclaration, 1, 500) &&
+        data.rightsConfirmed is bool &&
+        data.status in ['DRAFT', 'UNDER_REVIEW', 'APPROVED', 'REJECTED'] &&
+        isOptionalBoundedString(data, 'processingStage', 40) &&
+        isOptionalBoundedString(data, 'moderationNotes', 600) &&
+        data.viewsCount is int && data.viewsCount >= 0 && data.viewsCount <= 100000000 &&
+        data.estimatedRevenueCents is int && data.estimatedRevenueCents >= 0 && data.estimatedRevenueCents <= 100000000 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPlatformConfig(data) {
+      return data.premiumMonthlyLkr is int && data.premiumMonthlyLkr >= 0 && data.premiumMonthlyLkr <= 1000000 &&
+        data.ultimateMonthlyLkr is int && data.ultimateMonthlyLkr >= 0 && data.ultimateMonthlyLkr <= 1000000 &&
+        data.premiumMonthlyUsdCents is int && data.premiumMonthlyUsdCents >= 0 && data.premiumMonthlyUsdCents <= 100000 &&
+        data.ultimateMonthlyUsdCents is int && data.ultimateMonthlyUsdCents >= 0 && data.ultimateMonthlyUsdCents <= 100000 &&
+        data.creatorRevenueSharePct is int && data.creatorRevenueSharePct >= 0 && data.creatorRevenueSharePct <= 100 &&
+        data.dailyCheckinCoins is int && data.dailyCheckinCoins >= 0 && data.dailyCheckinCoins <= 1000 &&
+        data.rewardedAdCoins is int && data.rewardedAdCoins >= 0 && data.rewardedAdCoins <= 1000 &&
+        data.dailyRewardAdLimit is int && data.dailyRewardAdLimit >= 0 && data.dailyRewardAdLimit <= 50 &&
+        data.prerollAdsEnabled is bool &&
+        data.nativeAdsEnabled is bool &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBillingRecord(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+        data.planTier in ['PREMIUM', 'ULTIMATE', 'CREATOR'] &&
+        data.amountMinor is int && data.amountMinor >= 0 && data.amountMinor <= 100000000 &&
+        isBoundedString(data.currency, 3, 6) &&
+        data.status in ['ACTIVE', 'RENEWED', 'REFUNDED', 'CANCELLED'] &&
+        isBoundedString(data.providerOrderId, 1, 128) &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidPlaybackIssue(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+        data.animeId is int && data.animeId >= 0 && data.animeId <= 100000000 &&
+        isBoundedString(data.title, 1, 200) &&
+        data.category in ['PLAYBACK_ERROR', 'COPYRIGHT_REPORT', 'SUBTITLE_ISSUE', 'AUDIO_ISSUE'] &&
+        isBoundedString(data.details, 1, 1000) &&
+        data.status in ['OPEN', 'REVIEWED', 'RESOLVED'] &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    // --- Admin RBAC Registry ---
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list, create, update, delete: if isAdmin();
+    }
+
+    // --- User Profile (PII isolated to owner or admin) ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId) && isOwner(userId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().planTier == 'FREE' &&
+        incoming().coinBalance == 0 &&
+        incoming().keys().hasAll(['userId', 'displayName', 'planTier', 'coinBalance', 'notifyNewEpisodes', 'notifyReleases', 'autoplayNext', 'preferredQuality', 'preferredAudio', 'reducedMotion', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'planTier', 'coinBalance', 'notifyNewEpisodes', 'notifyReleases', 'autoplayNext', 'preferredQuality', 'preferredAudio', 'reducedMotion', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming());
+
+      allow update: if isValidId(userId) && isValidUserProfile(incoming()) && (
+        isAdmin() ||
+        (
+          isOwner(userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().planTier == existing().planTier &&
+          incoming().coinBalance == existing().coinBalance &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'username', 'bio', 'photoUrl', 'bannerUrl',
+            'profileTheme', 'accentHex', 'favoriteGenres',
+            'privacyProfilePublic', 'privacyShowHistory', 'privacyShowFavorites', 'privacyAllowDms',
+            'notifyNewEpisodes', 'notifyReleases', 'autoplayNext',
+            'preferredQuality', 'preferredAudio', 'reducedMotion', 'updatedAt'
+          ])
+        )
+      );
+
+      allow delete: if isValidId(userId) && isAdmin();
+
+      // --- Watchlist & Favorites ---
+      match /watchlist/{animeId} {
+        allow get: if isValidId(userId) && isValidId(animeId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(animeId) && isOwner(userId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'animeId', 'title', 'genres', 'releaseYear', 'episodeCount', 'score', 'favorite', 'addedAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'animeId', 'title', 'nativeTitle', 'coverUrl', 'bannerUrl', 'genres', 'format', 'releaseYear', 'episodeCount', 'score', 'favorite', 'addedAt', 'updatedAt']) &&
+          isValidWatchlistItem(incoming());
+        allow update: if isValidId(userId) && isValidId(animeId) && isOwner(userId) &&
+          isValidWatchlistItem(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().animeId == existing().animeId &&
+          incoming().addedAt == existing().addedAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['favorite', 'episodeCount', 'score', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(animeId) && isOwner(userId);
+      }
+
+      // --- Continue Watching History ---
+      match /history/{animeId} {
+        allow get: if isValidId(userId) && isValidId(animeId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(animeId) && isOwner(userId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'animeId', 'title', 'episodeNumber', 'positionMs', 'durationMs', 'completed', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'animeId', 'title', 'coverUrl', 'episodeNumber', 'episodeTitle', 'streamUrl', 'positionMs', 'durationMs', 'completed', 'createdAt', 'updatedAt']) &&
+          isValidWatchHistoryItem(incoming());
+        allow update: if isValidId(userId) && isValidId(animeId) && isOwner(userId) &&
+          isValidWatchHistoryItem(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().animeId == existing().animeId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'coverUrl', 'episodeNumber', 'episodeTitle', 'streamUrl', 'positionMs', 'durationMs', 'completed', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(animeId) && isOwner(userId);
+      }
+
+      // --- Immutable DEATH COINS Ledger (server/admin write only) ---
+      match /coinLedger/{txId} {
+        allow get: if isValidId(userId) && isValidId(txId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(txId) && isAdmin() &&
+          incoming().userId == userId &&
+          incoming().keys().hasAll(['userId', 'txType', 'amount', 'reason', 'status', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'txType', 'amount', 'reason', 'status', 'createdAt']) &&
+          isValidCoinLedgerEntry(incoming());
+        allow update, delete: if false;
+      }
+
+      // --- Reward / Redemption Claims (PENDING on create; admin verifies) ---
+      match /rewardClaims/{claimId} {
+        allow get: if isValidId(userId) && isValidId(claimId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(claimId) && isOwner(userId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().status == 'PENDING' &&
+          incoming().keys().hasAll(['userId', 'claimType', 'rewardKey', 'requestedAmount', 'description', 'status', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'claimType', 'rewardKey', 'requestedAmount', 'description', 'status', 'createdAt', 'updatedAt']) &&
+          isValidRewardClaim(incoming());
+        allow update: if isValidId(userId) && isValidId(claimId) && isAdmin() &&
+          isValidRewardClaim(incoming()) &&
+          existing().status == 'PENDING' &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      // --- Verified Billing Records (server/admin write only) ---
+      match /billingRecords/{recordId} {
+        allow get: if isValidId(userId) && isValidId(recordId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(recordId) && isAdmin() &&
+          incoming().userId == userId &&
+          isValidBillingRecord(incoming());
+        allow update, delete: if false;
+      }
+
+      // --- Playback & Copyright Reports ---
+      match /playbackIssues/{issueId} {
+        allow get: if isValidId(userId) && isValidId(issueId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(issueId) && isOwner(userId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().status == 'OPEN' &&
+          incoming().keys().hasAll(['userId', 'animeId', 'title', 'category', 'details', 'status', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'animeId', 'title', 'category', 'details', 'status', 'createdAt']) &&
+          isValidPlaybackIssue(incoming());
+        allow update: if isValidId(userId) && isValidId(issueId) && isAdmin() &&
+          isValidPlaybackIssue(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+        allow delete: if isValidId(userId) && isValidId(issueId) && isAdmin();
+      }
+
+      // --- Notifications ---
+      match /notifications/{notificationId} {
+        allow get, list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(notificationId) && isAdmin();
+        allow update: if isValidId(userId) && isValidId(notificationId) && isOwner(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['read']) &&
+          incoming().read is bool;
+        allow delete: if isValidId(userId) && isValidId(notificationId) && isOwner(userId);
+      }
+
+      // --- Blocked Users ---
+      match /blocks/{blockedUid} {
+        allow get, list: if isValidId(userId) && isOwner(userId);
+        allow create, update: if isValidId(userId) && isValidId(blockedUid) && isOwner(userId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().blockedUid == blockedUid &&
+          isBoundedString(incoming().blockedName, 0, 80) &&
+          isValidTimestamp(incoming().createdAt);
+        allow delete: if isValidId(userId) && isValidId(blockedUid) && isOwner(userId);
+      }
+
+      // --- Inventory (Admin/server grants; owner may equip/unequip only) ---
+      match /inventory/{itemId} {
+        allow get, list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(itemId) && isAdmin();
+        allow update: if isValidId(userId) && isValidId(itemId) && isOwner(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['equipped']) &&
+          incoming().equipped is bool;
+        allow delete: if isValidId(userId) && isValidId(itemId) && isAdmin();
+      }
+
+      // --- Custom Anime Collections ---
+      match /collections/{collectionId} {
+        allow get, list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(collectionId) && isOwner(userId) &&
+          incoming().userId == request.auth.uid &&
+          isBoundedString(incoming().name, 2, 60) &&
+          incoming().collectionType in ['WATCHING', 'COMPLETED', 'PLAN_TO_WATCH', 'FAVORITES', 'DROPPED', 'CUSTOM'] &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt);
+        allow update: if isValidId(userId) && isValidId(collectionId) && isOwner(userId) &&
+          incoming().userId == existing().userId &&
+          isBoundedString(incoming().name, 2, 60) &&
+          isValidTimestamp(incoming().updatedAt);
+        allow delete: if isValidId(userId) && isValidId(collectionId) && isOwner(userId);
+      }
+
+      // --- Achievements (Server/admin verified only) ---
+      match /achievements/{badgeId} {
+        allow get, list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create, update, delete: if isAdmin();
+      }
+
+      // --- Profile Gallery Metadata (PENDING_STORAGE until Firebase Storage configured) ---
+      match /gallery/{entryId} {
+        allow get, list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(entryId) && isOwner(userId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().slotType in ['AVATAR', 'BANNER', 'GALLERY'] &&
+          incoming().moderationStatus == 'PENDING_STORAGE' &&
+          isValidTimestamp(incoming().createdAt);
+        allow update: if isValidId(userId) && isValidId(entryId) && isAdmin();
+        allow delete: if isValidId(userId) && isValidId(entryId) && (isOwner(userId) || isAdmin());
+      }
+
+      // --- Active User Sessions (owner-managed; no tokens stored) ---
+      match /sessions/{sessionId} {
+        allow get, list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(sessionId) && isOwner(userId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().revoked == false &&
+          isBoundedString(incoming().deviceLabel, 1, 60) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().lastActiveAt);
+        allow update: if isValidId(userId) && isValidId(sessionId) && isOwner(userId) &&
+          incoming().userId == existing().userId &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['revoked', 'lastActiveAt']);
+        allow delete: if isValidId(userId) && isValidId(sessionId) && (isOwner(userId) || isAdmin());
+      }
+
+      // --- Security Activity Events (immutable audit log) ---
+      match /securityEvents/{eventId} {
+        allow get, list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(eventId) && isOwner(userId) &&
+          incoming().userId == request.auth.uid &&
+          isBoundedString(incoming().eventType, 2, 48) &&
+          isBoundedString(incoming().summary, 2, 200) &&
+          incoming().riskLevel in ['LOW', 'MEDIUM', 'HIGH'] &&
+          isValidTimestamp(incoming().createdAt);
+        allow update, delete: if false;
+      }
+
+      // --- Linked Auth Providers ---
+      match /linkedProviders/{providerId} {
+        allow get, list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(providerId) && isOwner(userId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().providerId in ['password', 'google.com', 'facebook.com', 'deathlegion'] &&
+          isValidTimestamp(incoming().linkedAt);
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(providerId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    // --- Hero Carousel Featured Slides (public to signed-in; admin managed) ---
+    match /featuredSlides/{slideId} {
+      allow get: if isValidId(slideId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(slideId) && isAdmin() &&
+        incoming().keys().hasAll(['animeId', 'title', 'synopsis', 'bannerUrl', 'genres', 'releaseYear', 'score', 'featuredLabel', 'sortOrder', 'enabled', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['animeId', 'title', 'nativeTitle', 'synopsis', 'bannerUrl', 'genres', 'releaseYear', 'score', 'featuredLabel', 'sortOrder', 'enabled', 'authorizedStreamUrl', 'streamLicenseLabel', 'createdAt', 'updatedAt']) &&
+        isValidFeaturedSlide(incoming());
+      allow update: if isValidId(slideId) && isAdmin() &&
+        isValidFeaturedSlide(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['animeId', 'title', 'nativeTitle', 'synopsis', 'bannerUrl', 'genres', 'releaseYear', 'score', 'featuredLabel', 'sortOrder', 'enabled', 'authorizedStreamUrl', 'streamLicenseLabel', 'updatedAt']);
+      allow delete: if isValidId(slideId) && isAdmin();
+    }
+
+    // --- Creator Studio Submissions (strict creator scoping + admin moderation) ---
+    match /creatorSubmissions/{submissionId} {
+      allow get: if isValidId(submissionId) && isSignedIn() && (
+        existing().creatorId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.creatorId == request.auth.uid || isAdmin()
+      );
+      allow create: if isValidId(submissionId) && isSignedIn() &&
+        incoming().creatorId == request.auth.uid &&
+        incoming().status in ['DRAFT', 'UNDER_REVIEW'] &&
+        incoming().rightsConfirmed == true &&
+        incoming().viewsCount == 0 &&
+        incoming().estimatedRevenueCents == 0 &&
+        incoming().keys().hasAll(['creatorId', 'creatorName', 'title', 'description', 'contentType', 'genre', 'language', 'seasonNumber', 'episodeNumber', 'rightsDeclaration', 'rightsConfirmed', 'status', 'viewsCount', 'estimatedRevenueCents', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['creatorId', 'creatorName', 'title', 'description', 'contentType', 'genre', 'language', 'seasonNumber', 'episodeNumber', 'videoUrl', 'localVideoUri', 'thumbnailUrl', 'subtitleLabel', 'subtitleUri', 'tags', 'rightsDeclaration', 'rightsConfirmed', 'status', 'processingStage', 'moderationNotes', 'viewsCount', 'estimatedRevenueCents', 'createdAt', 'updatedAt']) &&
+        isValidCreatorSubmission(incoming());
+      allow update: if isValidId(submissionId) && isValidCreatorSubmission(incoming()) && (
+        isAdmin() ||
+        (
+          isSignedIn() &&
+          existing().creatorId == request.auth.uid &&
+          existing().status in ['DRAFT', 'UNDER_REVIEW', 'REJECTED'] &&
+          incoming().status in ['DRAFT', 'UNDER_REVIEW'] &&
+          incoming().creatorId == existing().creatorId &&
+          incoming().viewsCount == existing().viewsCount &&
+          incoming().estimatedRevenueCents == existing().estimatedRevenueCents &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'contentType', 'genre', 'language', 'seasonNumber', 'episodeNumber', 'videoUrl', 'localVideoUri', 'thumbnailUrl', 'subtitleLabel', 'subtitleUri', 'tags', 'rightsDeclaration', 'status', 'processingStage', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(submissionId) && isSignedIn() && (
+        (existing().creatorId == request.auth.uid && existing().status in ['DRAFT', 'UNDER_REVIEW', 'REJECTED']) || isAdmin()
+      );
+    }
+
+    // --- Platform Monetization Config (signed-in read; admin write) ---
+    match /platformConfig/{docId} {
+      allow get: if isValidId(docId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create, update: if isValidId(docId) && isAdmin() &&
+        incoming().keys().hasAll(['premiumMonthlyLkr', 'ultimateMonthlyLkr', 'premiumMonthlyUsdCents', 'ultimateMonthlyUsdCents', 'creatorRevenueSharePct', 'dailyCheckinCoins', 'rewardedAdCoins', 'dailyRewardAdLimit', 'prerollAdsEnabled', 'nativeAdsEnabled', 'updatedAt']) &&
+        incoming().keys().hasOnly(['premiumMonthlyLkr', 'ultimateMonthlyLkr', 'premiumMonthlyUsdCents', 'ultimateMonthlyUsdCents', 'creatorRevenueSharePct', 'dailyCheckinCoins', 'rewardedAdCoins', 'dailyRewardAdLimit', 'prerollAdsEnabled', 'nativeAdsEnabled', 'updatedAt']) &&
+        isValidPlatformConfig(incoming());
+      allow delete: if false;
+    }
+
+    // --- Public Profiles (No email/PII allowed) ---
+    match /publicProfiles/{userId} {
+      allow get: if isValidId(userId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create, update: if isValidId(userId) && isOwner(userId) &&
+        incoming().userId == request.auth.uid &&
+        !('email' in incoming()) &&
+        !('coinBalance' in incoming()) &&
+        isBoundedString(incoming().displayName, 1, 80) &&
+        isOptionalBoundedString(incoming(), 'username', 24) &&
+        isOptionalBoundedString(incoming(), 'bio', 300) &&
+        incoming().profilePublic is bool &&
+        incoming().allowDms is bool &&
+        isValidTimestamp(incoming().updatedAt);
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // --- Community Posts & Comments ---
+    match /communityPosts/{postId} {
+      allow get: if isValidId(postId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(postId) && isSignedIn() &&
+        incoming().authorId == request.auth.uid &&
+        incoming().moderationStatus == 'ACTIVE' &&
+        incoming().pinned == false &&
+        isBoundedString(incoming().title, 2, 140) &&
+        isBoundedString(incoming().body, 2, 2000) &&
+        incoming().postType in ['DISCUSSION', 'REVIEW', 'POLL', 'CREATOR'] &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt);
+      allow update: if isValidId(postId) && (
+        isAdmin() ||
+        (isSignedIn() && existing().authorId == request.auth.uid &&
+          incoming().authorId == existing().authorId &&
+          incoming().pinned == existing().pinned &&
+          incoming().moderationStatus == existing().moderationStatus &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'spoiler', 'updatedAt']))
+      );
+      allow delete: if isValidId(postId) && isSignedIn() && (existing().authorId == request.auth.uid || isAdmin());
+
+      match /comments/{commentId} {
+        allow get, list: if isValidId(postId) && isSignedIn();
+        allow create: if isValidId(postId) && isValidId(commentId) && isSignedIn() &&
+          incoming().authorId == request.auth.uid &&
+          incoming().postId == postId &&
+          isBoundedString(incoming().body, 1, 1000) &&
+          isValidTimestamp(incoming().createdAt);
+        allow update: if isValidId(postId) && isValidId(commentId) && isAdmin();
+        allow delete: if isValidId(postId) && isValidId(commentId) && isSignedIn() &&
+          (existing().authorId == request.auth.uid || isAdmin());
+      }
+    }
+
+    // --- Real-Time Chat Rooms ---
+    match /chatRooms/{roomId} {
+      allow get, list: if isSignedIn();
+      allow create: if isValidId(roomId) && isSignedIn() &&
+        incoming().createdBy == request.auth.uid &&
+        isBoundedString(incoming().name, 2, 80) &&
+        incoming().roomType in ['ANIME', 'EPISODE', 'GENERAL', 'GROUP'] &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt);
+      allow update, delete: if isValidId(roomId) && isAdmin();
+
+      match /messages/{messageId} {
+        allow get, list: if isValidId(roomId) && isSignedIn();
+        allow create: if isValidId(roomId) && isValidId(messageId) && isSignedIn() &&
+          incoming().senderId == request.auth.uid &&
+          incoming().deleted == false &&
+          incoming().pinned == false &&
+          isBoundedString(incoming().body, 1, 1000) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt);
+        allow update: if isValidId(roomId) && isValidId(messageId) && (
+          isAdmin() ||
+          (isSignedIn() && existing().senderId == request.auth.uid &&
+            incoming().senderId == existing().senderId &&
+            incoming().pinned == existing().pinned &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['body', 'edited', 'deleted', 'updatedAt']))
+        );
+        allow delete: if isValidId(roomId) && isValidId(messageId) && isAdmin();
+      }
+    }
+
+    // --- Private Direct & Group Conversations (Strict memberUids isolation) ---
+    match /conversations/{conversationId} {
+      allow get: if isValidId(conversationId) && isSignedIn() &&
+        (request.auth.uid in existing().memberUids || isAdmin());
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+      allow create: if isValidId(conversationId) && isSignedIn() &&
+        request.auth.uid in incoming().memberUids &&
+        incoming().memberUids is list &&
+        incoming().memberUids.size() >= 2 &&
+        incoming().memberUids.size() <= 50 &&
+        incoming().conversationType in ['DIRECT', 'GROUP'] &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt);
+      allow update: if isValidId(conversationId) && isSignedIn() &&
+        request.auth.uid in existing().memberUids &&
+        incoming().memberUids == existing().memberUids &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'lastMessagePreview', 'lastSenderId', 'requestPendingFor',
+          'mutedBy', 'archivedBy', 'unreadCountByUid', 'updatedAt'
+        ]);
+      allow delete: if isValidId(conversationId) && isAdmin();
+
+      match /messages/{messageId} {
+        allow get, list: if isValidId(conversationId) && isSignedIn() &&
+          request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.memberUids;
+        allow create: if isValidId(conversationId) && isValidId(messageId) && isSignedIn() &&
+          incoming().senderId == request.auth.uid &&
+          request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.memberUids &&
+          isBoundedString(incoming().body, 1, 1500) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt);
+        allow update: if isValidId(conversationId) && isValidId(messageId) && isSignedIn() &&
+          existing().senderId == request.auth.uid &&
+          incoming().senderId == existing().senderId &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['body', 'edited', 'deleted', 'updatedAt']);
+        allow delete: if isValidId(conversationId) && isValidId(messageId) && isAdmin();
+      }
+    }
+
+    // --- Anime Reviews ---
+    match /animeReviews/{reviewId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isValidId(reviewId) && isSignedIn() &&
+        incoming().authorId == request.auth.uid &&
+        incoming().rating is int && incoming().rating >= 1 && incoming().rating <= 10 &&
+        isBoundedString(incoming().body, 5, 2000) &&
+        isValidTimestamp(incoming().updatedAt);
+      allow delete: if isValidId(reviewId) && isSignedIn() && (existing().authorId == request.auth.uid || isAdmin());
+    }
+
+    // --- Moderation Reports (User submits; Admin reads/manages) ---
+    match /reports/{reportId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(reportId) && isSignedIn() &&
+        incoming().reporterId == request.auth.uid &&
+        incoming().status == 'OPEN' &&
+        incoming().targetType in ['POST', 'COMMENT', 'MESSAGE', 'PROFILE', 'REVIEW', 'SUBTITLE'] &&
+        isBoundedString(incoming().reason, 2, 120) &&
+        isValidTimestamp(incoming().createdAt);
+      allow update, delete: if isAdmin();
+    }
+
+    // --- Community Subtitle Submissions ---
+    match /subtitleSubmissions/{submissionId} {
+      allow get: if isValidId(submissionId) && isSignedIn() && (existing().submitterId == request.auth.uid || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.submitterId == request.auth.uid);
+      allow create: if isValidId(submissionId) && isSignedIn() &&
+        incoming().submitterId == request.auth.uid &&
+        incoming().rightsConfirmed == true &&
+        incoming().status == 'PENDING_REVIEW' &&
+        incoming().format in ['SRT', 'VTT'] &&
+        incoming().cueCount is int && incoming().cueCount > 0 &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt);
+      allow update, delete: if isValidId(submissionId) && isAdmin();
+    }
+
+    // --- Coin Shop Catalog (Read by signed-in; Admin managed) ---
+    match /coinShopItems/{itemId} {
+      allow get, list: if isSignedIn();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // --- Developer Portal Applications (No plaintext secrets stored) ---
+    match /developerApps/{appId} {
+      allow get: if isValidId(appId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isValidId(appId) && isSignedIn() &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().status == 'ACTIVE' &&
+        isBoundedString(incoming().name, 2, 60) &&
+        isOptionalBoundedString(incoming(), 'description', 300) &&
+        isOptionalBoundedString(incoming(), 'callbackUrl', 300) &&
+        isValidStringList(incoming().scopes, 10) &&
+        isBoundedString(incoming().publicAppId, 8, 64) &&
+        isBoundedString(incoming().keyPrefix, 4, 24) &&
+        incoming().keyHashSha256 is string && incoming().keyHashSha256.size() == 64 &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt);
+      allow update: if isValidId(appId) && isSignedIn() && (
+        isAdmin() ||
+        (
+          existing().ownerUid == request.auth.uid &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().publicAppId == existing().publicAppId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'callbackUrl', 'scopes', 'keyPrefix', 'keyHashSha256', 'keyRotatedAtMs', 'status', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(appId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+    }
+
+    // --- Developer Audit Logs (Immutable) ---
+    match /developerAuditLogs/{logId} {
+      allow get: if isValidId(logId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isValidId(logId) && isSignedIn() &&
+        incoming().ownerUid == request.auth.uid &&
+        isBoundedString(incoming().action, 2, 48) &&
+        isOptionalBoundedString(incoming(), 'detail', 240) &&
+        isValidTimestamp(incoming().createdAt);
+      allow update, delete: if false;
+    }
+
+    // --- App Releases & Update Manifests (Signed-in read; Admin write) ---
+    match /appReleases/{releaseId} {
+      allow get, list: if isSignedIn();
+      allow create, update, delete: if isValidId(releaseId) && isAdmin();
+    }
+
+    // --- Username Uniqueness Reservations ---
+    match /usernames/{username} {
+      allow get: if username.size() >= 3 && username.size() <= 24;
+      allow list: if isAdmin();
+      allow create: if isSignedIn() &&
+        username.size() >= 3 && username.size() <= 24 &&
+        username.matches('^[a-z0-9._\\-]+$') &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().username == username &&
+        isValidTimestamp(incoming().createdAt);
+      allow update: if false;
+      allow delete: if isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+    }
+
+    // --- V16 AI Conversations & Usage (Private to Owner) ---
+    match /users/{userId}/aiConversations/{convId} {
+      allow get, list: if isValidId(userId) && isOwner(userId);
+      allow create, update: if isValidId(userId) && isValidId(convId) && isOwner(userId) &&
+        incoming().userId == request.auth.uid;
+      allow delete: if isValidId(userId) && isValidId(convId) && isOwner(userId);
+
+      match /messages/{msgId} {
+        allow get, list: if isValidId(userId) && isValidId(convId) && isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(convId) && isValidId(msgId) && isOwner(userId) &&
+          incoming().role in ['user', 'model'] &&
+          isBoundedString(incoming().text, 1, 8000);
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(convId) && isOwner(userId);
+      }
+    }
+
+    match /users/{userId}/aiUsage/{docId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow create, update: if isValidId(userId) && isOwner(userId) && incoming().userId == request.auth.uid;
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    // --- V17 Preferences, Social Graph, Saved Posts & Read-Only Membership ---
+    match /users/{userId}/preferences/{docId} {
+      allow get, list: if isValidId(userId) && isOwner(userId);
+      allow create, update: if isValidId(userId) && isOwner(userId) && incoming().userId == request.auth.uid;
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    match /users/{userId}/savedPosts/{postId} {
+      allow get, list: if isValidId(userId) && isOwner(userId);
+      allow create, update: if isValidId(userId) && isValidId(postId) && isOwner(userId) && incoming().userId == request.auth.uid;
+      allow delete: if isValidId(userId) && isValidId(postId) && isOwner(userId);
+    }
+
+    match /users/{userId}/following/{targetUid} {
+      allow get, list: if isValidId(userId) && isSignedIn();
+      allow create, update: if isValidId(userId) && isValidId(targetUid) && isOwner(userId) && incoming().userId == request.auth.uid;
+      allow delete: if isValidId(userId) && isValidId(targetUid) && isOwner(userId);
+    }
+
+    match /users/{userId}/membership/{docId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow create, update, delete: if isAdmin();
+    }
+
+    // --- V17 Post Reactions & Poll Votes ---
+    match /communityPosts/{postId}/reactions/{uid} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isValidId(postId) && isValidId(uid) && isOwner(uid) &&
+        incoming().userId == request.auth.uid &&
+        incoming().reaction in ['LIKE', 'LOVE', 'HAHA', 'WOW', 'SAD', 'SUPPORT'];
+      allow delete: if isValidId(postId) && isValidId(uid) && isOwner(uid);
+    }
+
+    match /communityPosts/{postId}/pollVotes/{uid} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isValidId(postId) && isValidId(uid) && isOwner(uid) &&
+        incoming().userId == request.auth.uid &&
+        incoming().optionIndex is int && incoming().optionIndex >= 0 && incoming().optionIndex <= 5;
+      allow delete: if isValidId(postId) && isValidId(uid) && isOwner(uid);
+    }
+
+    // --- V17 Anime Communities & Groups ---
+    match /communities/{communityId} {
+      allow get, list: if isSignedIn();
+      allow create: if isValidId(communityId) && isSignedIn() &&
+        incoming().ownerUid == request.auth.uid &&
+        isBoundedString(incoming().name, 3, 60);
+      allow update: if isValidId(communityId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow delete: if isValidId(communityId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+
+      match /members/{uid} {
+        allow get, list: if isSignedIn();
+        allow create: if isValidId(communityId) && isValidId(uid) && isOwner(uid) &&
+          incoming().userId == request.auth.uid &&
+          (incoming().role == 'MEMBER' ||
+            get(/databases/$(database)/documents/communities/$(communityId)).data.ownerUid == request.auth.uid);
+        allow update: if isValidId(communityId) && isValidId(uid) &&
+          (get(/databases/$(database)/documents/communities/$(communityId)).data.ownerUid == request.auth.uid || isAdmin());
+        allow delete: if isValidId(communityId) && isValidId(uid) &&
+          (isOwner(uid) || get(/databases/$(database)/documents/communities/$(communityId)).data.ownerUid == request.auth.uid || isAdmin());
+      }
+    }
+
+    // --- V17 Moderation Appeals ---
+    match /appeals/{appealId} {
+      allow get: if isValidId(appealId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(appealId) && isSignedIn() &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'OPEN' &&
+        isBoundedString(incoming().reason, 5, 600);
+      allow update, delete: if isAdmin();
+    }
+  }
+}
